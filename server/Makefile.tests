@@ -1,0 +1,30 @@
+# Makefile для модульных тестов сервера
+
+CXX = g++
+CXXFLAGS = -std=c++17 -Wall -Wextra -g
+LDFLAGS = -lUnitTest++ -lcryptopp
+
+# Исполняемый файл тестов
+TARGET = run_tests
+
+# Исходные файлы тестов и тестируемых модулей
+TEST_SRCS = test_server.cpp
+MODULE_SRCS = Calculator.cpp Authenticator.cpp AuthDB.cpp CLI.cpp
+ALL_SRCS = $(TEST_SRCS) $(MODULE_SRCS)
+
+all: $(TARGET)
+
+$(TARGET): $(ALL_SRCS)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+	@echo "Тесты собраны: $(TARGET)"
+
+# Запуск тестов
+test: $(TARGET)
+	./$(TARGET)
+
+# Очистка
+clean:
+	rm -f $(TARGET) test_auth.conf
+	@echo "Очистка завершена"
+
+.PHONY: all test clean
