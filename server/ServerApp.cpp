@@ -30,12 +30,15 @@ void ServerApp::run(int argc, char* argv[]) {
         // Главный цикл сервера
         while (true) {
             int clientSocket = networkServer.accept();
+            std::cerr << "DEBUG ServerApp: Client connected, socket=" << clientSocket << std::endl;
             logger->logError("INFO", "Client connected");
             
             // Обслужить клиента
             ClientSession session(clientSocket, authDB, *logger);
-            session.handle();
+            std::cerr << "DEBUG ServerApp: ClientSession created" << std::endl;
             
+            session.handle();
+            std::cerr << "DEBUG ServerApp: ClientSession finished" << std::endl;
             logger->logError("INFO", "Client disconnected");
         }
     } catch (std::exception& e) {
