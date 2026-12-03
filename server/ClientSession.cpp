@@ -26,54 +26,48 @@ void ClientSession::handle() {
     }
 }
 
-
 bool ClientSession::authenticate() {
     try {
         // 1. Читаем логин (текстовый формат)
         std::string login = recvString();
         std::cerr << "DEBUG: Received login: '" << login << "'" << std::endl;
-        
+
         if (!authDB.hasLogin(login)) {
             sendString("ERR");
             logger.logError("WARNING", "Login not found: " + login);
             return false;
         }
-        
-        // 2. Генерируем соль (8 байт)
-        std::string salt_hex = authenticator.generateSalt(); // 16 hex символов
-        std::cerr << "DEBUG: Generated salt (hex): " << salt_hex << std::endl;
-        
-        // Конвертируем hex в 8 байт
-        std::string salt_bytes;
-        for (size_t i = 0; i < salt_hex.length(); i += 2) {
-            unsigned char byte = (unsigned char)std::stoi(salt_hex.substr(i, 2), nullptr, 16);
-            salt_bytes += (char)byte;
-        }
-        
-        // 3. Отправляем соль в БИНАРНОМ формате (8 байт, без \n)
-        sendData(salt_bytes.c_str(), salt_bytes.length());
-        std::cerr << "DEBUG: Sent " << salt_bytes.length() << " bytes of salt (binary)" << std::endl;
-        
+
+        // 2. Генерируем соль (hex-строка 16 символов)
+        std::string salt = authenticator.generateSalt();
+        std::cerr << "DEBUG: Generated salt: " << salt << std::endl;
+
+        // 3. Отправляем соль (текстовый формат)
+        sendString(salt);
+        std::cerr << "DEBUG: Sent salt" << std::endl;
+
         // 4. Читаем хэш (текстовый формат)
         std::string receivedHash = recvString();
         std::cerr << "DEBUG: Received hash: '" << receivedHash << "'" << std::endl;
-        
-        // 5. Проверяем хэш (соль в hex + пароль)
+
+        // 5. Проверяем хэш
         std::string password = authDB.getPassword(login);
-        if (!authenticator.verifySHA224(password, salt_hex, receivedHash)) {
+        if (!authenticator.verifySHA224(password, salt, receivedHash)) {
             sendString("ERR");
             logger.logError("WARNING", "Invalid hash for login: " + login);
             return false;
         }
-        
-        // 6. Отправляем OK (текстовый формат)
+
+        // 6. Отправляем OK
         sendString("OK");
+        std::cerr << "DEBUG: Sent OK" << std::endl;
         return true;
     } catch (std::exception& e) {
         logger.logError("ERROR", std::string("Authentication error: ") + e.what());
         return false;
     }
 }
+
 void ClientSession::processData() {
     try {
         while (true) {
@@ -124,16 +118,16 @@ void ClientSession::sendString(const std::string& str) {
 
 std::string ClientSession::recvString() {
     // Читаем строку с таймаутом 1 секунда
-    // Это нужно потому что клиент может не отправлять \n
-    char buf[1024];
+    // Это нужно, потому что клиент может не отправлять \n
     std::string result;
-    
+    char buf[1024];
+
     // Устанавливаем таймаут 1 секунда
     struct timeval tv;
     tv.tv_sec = 1;
     tv.tv_usec = 0;
     setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    
+
     while (true) {
         ssize_t rc = recv(clientSocket, buf, sizeof(buf), 0);
         if (rc <= 0) {
@@ -141,7 +135,7 @@ std::string ClientSession::recvString() {
             break;
         }
         result.append(buf, rc);
-        
+
         // Если нашли \n — конец строки
         size_t pos = result.find('\n');
         if (pos != std::string::npos) {
@@ -149,16 +143,16 @@ std::string ClientSession::recvString() {
             break;
         }
     }
-    
+
     // Убираем \r если есть
     while (!result.empty() && result.back() == '\r') {
         result.pop_back();
     }
-    
+
     // Сбрасываем таймаут (возвращаем блокирующий режим)
     tv.tv_sec = 0;
     tv.tv_usec = 0;
     setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    
+
     return result;
 }
